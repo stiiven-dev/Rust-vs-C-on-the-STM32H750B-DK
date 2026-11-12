@@ -1,0 +1,31 @@
+[package]
+name = "bench-rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+rtt-target = "0.6"
+panic-halt = "1.0"
+
+# ---- Build profiles -------------------------------------------------------
+# `cargo build --release`          -> speed build (opt-level 3), compare with C -O3
+# `cargo build --profile size`     -> size build  (opt-level "s"), compare with C -Os
+#
+# Everything else is identical, on purpose:
+#   lto = "fat" + codegen-units = 1  -> whole-program optimisation, like gcc -flto
+#   panic = "abort"                  -> no unwinding tables, like C
+#   overflow-checks stay at the release default (off); bounds checks stay ON,
+#   because they are part of what "Rust" costs.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = true          # debug info does not change the generated code, only the ELF file
+incremental = false
+
+[profile.size]
+inherits = "release"
+opt-level = "s"

@@ -1,0 +1,16 @@
+# Rust
+rust/target/
+
+# C
+c/build/
+
+# Editor / OS
+.vscode/
+.DS_Store
+*.swp
+
+# Python
+__pycache__/
+
+# Keep result logs and reports; drop raw scratch
+results/*.tmp
