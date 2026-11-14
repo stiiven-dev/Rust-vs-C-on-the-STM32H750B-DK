@@ -1,0 +1,15 @@
+CONFIG,lang=rust,icache=0,dcache=0
+18:16:03.243: RESULT,overhead,1,1,1,0
+18:16:03.346: RESULT,crc32_1k,73774,73774,73851,1720068991
+18:16:03.450: RESULT,matmul_16x16_f32,108452,108452,108479,1868352447
+18:16:03.554: RESULT,sort_256_u32,88676,88676,88742,2974156485
+18:16:03.554: DONE
+Firmware exited unexpectedly: Breakpoint(Unknown)
+Core 0
+    Frame 0: [38;5;14m[1mbkpt[0m @ [38;5;11m0x80008bc[39m [38;5;3m[3minline[0m
+        [38;5;7m[2m/home/stiiven/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cortex-m-0.7.10/src/asm.rs:18:14[0m
+    Frame 1: [38;5;14m[1m__cortex_m_rt_main[0m @ [38;5;11m0x80008bc[39m
+        [38;5;7m[2m/home/stiiven/Downloads/h750-bench/rust/src/main.rs:160:9[0m
+    Frame 2: [38;5;14m[1m__cortex_m_rt_main_trampoline[0m @ [38;5;11m0x8000a6a[39m
+        [38;5;7m[2m/home/stiiven/Downloads/h750-bench/rust/src/main.rs:52:1[0m
+    Frame 3: [38;5;14m[1mReset[0m @ [38;5;11m0x800043a[39m
