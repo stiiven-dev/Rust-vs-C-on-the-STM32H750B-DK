@@ -46,8 +46,11 @@ Toolchain: rustc _1.98.1 (48a229cea 2026-09-01)_, arm-none-eabi-gcc _arm-none-ea
 - **Matmul** has no bounds checks in either language; both use `vmla.f32`.
 - **Sort, speed build:** Rust's apparent 2.3× slowdown with caches off disappears with the I-cache on (Rust
   becomes 1.2× faster), so there it was a flash-fetch effect.
-- **Sort, size build:** with the I-cache on Rust is still 1.64× slower. Its kernel is larger (84 vs 44 bytes).
-  The cause is not yet determined.
+- **Sort, size build:** with the I-cache on Rust is still 1.64× slower. The cause is code generation, not
+  bounds checks: Rust's `k_sort` contains one bounds check, outside the inner loop (about 0.4% of the
+  instructions). Its inner loop takes 8 instructions per shift against 6 for C, because LLVM keeps index
+  arithmetic where GCC uses a pointer with post-decrement addressing (5.2 vs 3.2 cycles per shift,
+  15,959 shifts).
 - **Code size:** Rust's kernel code is 1.2×–3× larger than C's.
 - Only the instruction cache was enabled. The data cache stays off because the data lives in DTCM RAM, which
   is never cached.
