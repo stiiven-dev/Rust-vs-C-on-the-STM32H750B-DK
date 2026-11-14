@@ -1,0 +1,28 @@
+Setup check (icache/dcache must match the run you intended):
+  rust: {'lang': 'rust', 'icache': '1', 'dcache': '0'}
+  c:    {'lang': 'c', 'icache': '1', 'dcache': '0'}
+
+Correctness: output checksums must match, otherwise the kernels differ.
+  crc32_1k             OK
+  matmul_16x16_f32     OK
+  sort_256_u32         OK
+
+Cycles, min / median / max (lower is better). ratio = Rust / C:
+  kernel                               Rust                    C  ratio(min)  ratio(med)
+  overhead                  1/     1/     9      1/     1/     1       1.00x       1.00x
+  crc32_1k              24622/ 24622/ 24918  35853/ 35853/ 36151       0.69x       0.69x
+  matmul_16x16_f32      16560/ 16560/ 16587  13967/ 13967/ 13983       1.19x       1.19x
+  sort_256_u32          55178/ 55178/ 55185  66931/ 66931/ 66941       0.82x       0.82x
+  (the 'overhead' row is the cost of reading the counter; subtract it from small kernels)
+
+Size in bytes (includes the start-up code and RTT, which differ a little):
+                   Rust        C    ratio
+  flash total     12024     3848    3.12x
+  .text           10636     3620    2.94x
+  .rodata           364      164    2.22x
+  RAM static       1092     7552    0.14x
+
+Kernel code size alone (fairest size comparison):
+  k_crc32           414      136    3.04x
+  k_matmul          404      308    1.31x
+  k_sort            162       64    2.53x

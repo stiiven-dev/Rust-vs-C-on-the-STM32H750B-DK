@@ -13,17 +13,44 @@ side is pinned and documented below.
 
 ## Results
 
-> Will fill this in after first run (see [Run it](#run-it)). Paste the output of `report.py`
-> into `results/` and copy the numbers here. Cycles are DWT cycle counts at 64 MHz, caches off.
+Cycles are DWT cycle counts. Each cell shows **Rust vs C** (min = median in every run, because the runs
+are deterministic) and the ratio Rust / C: below 1.00 means Rust is faster. All checksums match, so both
+languages computed identical results.
 
-| Kernel | Rust min / median | C min / median | Ratio (Rust / C) |
+| Kernel | Speed (-O3), caches off | Size (-Os), caches off | Speed (-O3), I-cache on |
 | --- | --- | --- | --- |
-| CRC-32, 1 KiB | _tbd_ | _tbd_ | _tbd_ |
-| matmul 16×16 f32 | _tbd_ | _tbd_ | _tbd_ |
-| sort 256 u32 | _tbd_ | _tbd_ | _tbd_ |
+| CRC-32, 1 KiB | 49,263 vs 68,633 (0.72×) | 73,774 vs 248,886 (0.30×) | 24,622 vs 35,853 (0.69×) |
+| matmul 16×16 f32 | 19,101 vs 32,674 (0.58×) | 108,452 vs 38,952 (2.78×) | 16,560 vs 13,967 (1.19×) |
+| sort 256 u32 | 174,953 vs 75,267 (2.32×) | 88,676 vs 405,962 (0.22×) | 55,178 vs 66,931 (0.82×) |
 
-A ratio of 1.00 means identical speed, above 1 means Rust is slower.
-Differences under about 5% are usually code-alignment noise rather than a language effect.
+Kernel code size in bytes (Rust vs C):
+
+| Kernel | Speed (-O3), caches off | Size (-Os), caches off | Speed (-O3), I-cache on | Size (-Os), I-cache on |
+| --- | --- | --- | --- | --- |
+| CRC-32, 1 KiB | 49,263 vs 68,633 (0.72×) | 73,774 vs 248,886 (0.30×) | 24,622 vs 35,853 (0.69×) | 50,191 vs 75,792 (0.66×) |
+| matmul 16×16 f32 | 19,101 vs 32,674 (0.58×) | 108,452 vs 38,952 (2.78×) | 16,560 vs 13,967 (1.19×) | 23,203 vs 31,668 (0.73×) |
+| sort 256 u32 | 174,953 vs 75,267 (2.32×) | 88,676 vs 405,962 (0.22×) | 55,178 vs 66,931 (0.82×) | 83,396 vs 50,974 (1.64×) |
+
+Toolchain: rustc _1.98.1 (48a229cea 2026-09-01)_, arm-none-eabi-gcc _arm-none-eabi-gcc (Fedora 15.2.0-4.fc44) 15.2.0_.
+
+### Findings
+
+- **No consistent winner overall.** With caches off, the faster language flips by kernel and by optimisation
+  level, by up to 4.6× in either direction. With the instruction cache on, the ratios shrink to 0.66×–1.64×,
+  and Rust is faster in four of the six cases.
+- **CRC-32:** Rust is faster in all four configurations (0.30×–0.72×).
+- **Caches off mostly measures flash fetch.** In the `-Os` matmul the Rust and C inner loops are nearly
+  identical (8 vs 7 instructions), yet cost 3.3 vs 1.4 cycles per instruction with caches off. The Rust loop
+  straddles a 32-byte flash boundary and the C loop does not. Enabling the I-cache confirmed it: Rust's matmul
+  became 4.7× faster (108,452 → 23,203 cycles) while C's improved only 1.2×.
+- **Matmul** has no bounds checks in either language; both use `vmla.f32`.
+- **Sort, speed build:** Rust's apparent 2.3× slowdown with caches off disappears with the I-cache on (Rust
+  becomes 1.2× faster), so there it was a flash-fetch effect.
+- **Sort, size build:** with the I-cache on Rust is still 1.64× slower. Its kernel is larger (84 vs 44 bytes).
+  The cause is not yet determined.
+- **Code size:** Rust's kernel code is 1.2×–3× larger than C's.
+- Only the instruction cache was enabled. The data cache stays off because the data lives in DTCM RAM, which
+  is never cached.
 
 ## Repository layout
 
@@ -93,6 +120,27 @@ python3 report.py --rust-log results/rust.log --c-log results/c.log \
 For the size comparison use `cargo run --profile size` for Rust and `make OPT=size flash` for C.
 The ELFs then live in `rust/target/thumbv7em-none-eabihf/size/bench-rust` and `c/build/size/bench.elf`.
 
+### Instruction cache ON
+
+With caches off, runtime is dominated by fetching instructions from flash, so where a loop happens to sit
+in flash can change timings a lot. To test that, switch the instruction cache on in both builds:
+
+```bash
+cd rust
+cargo run --release --features icache | tee ../results/rust_icache.log
+cd ../c
+make CACHE=1 flash | tee ../results/c_icache.log
+cd ..
+python3 report.py --rust-log results/rust_icache.log --c-log results/c_icache.log \
+  --rust-elf rust/target/thumbv7em-none-eabihf/release/bench-rust \
+  --c-elf c/build/speed-icache/bench.elf | tee results/report_icache.txt
+```
+
+The `CONFIG` line must now show `icache=1,dcache=0`, otherwise the run does not count. Only the instruction
+cache is switched on: the data lives in DTCM RAM, which is never cached. For the size build add
+`--profile size` (Rust) and `OPT=size` (C); the ELFs are then `rust/target/thumbv7em-none-eabihf/size/bench-rust`
+and `c/build/size-icache/bench.elf`.
+
 If `probe-rs` complains about the chip name, `STM32H750ZB` is the one that works. It is set in
 `rust/.cargo/config.toml` and `c/Makefile`.
 
@@ -114,8 +162,9 @@ If `probe-rs` complains about the chip name, `STM32H750ZB` is the one that works
 
 ## Roadmap
 
-- [ ] Size build (`-Os` vs `opt-level="s"`)
-- [ ] Caches on in both (`SCB::enable_icache()` / `SCB_EnableICache()`), then re-run
+- [x] Size build (`-Os` vs `opt-level="s"`)
+- [x] Caches on in both (`SCB::enable_icache()` / `SCB_EnableICache()`), then re-run
+- [x] Size build with I-cache on, to verify the flash-boundary explanation
 - [ ] Idiomatic Rust vs the C-style loops used here
 - [ ] Unchecked indexing in Rust (`get_unchecked`) to isolate the exact cost of bounds checks
 - [ ] Code in ITCM RAM, or running from QSPI flash

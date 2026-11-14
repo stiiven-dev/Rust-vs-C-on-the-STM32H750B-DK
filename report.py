@@ -70,7 +70,7 @@ def main():
     rc, rr = parse_log(a.rust_log)
     cc, cr = parse_log(a.c_log)
 
-    print("Setup check (both should show icache=0, dcache=0):")
+    print("Setup check (icache/dcache must match the run you intended):")
     print(f"  rust: {rc}\n  c:    {cc}\n")
 
     print("Correctness: output checksums must match, otherwise the kernels differ.")

@@ -59,6 +59,12 @@ fn main() -> ! {
     DWT::unlock(); // Cortex-M7 only: write the DWT lock-access key
     cp.DWT.enable_cycle_counter(); // DWT_CTRL.CYCCNTENA = 1
 
+    // Optional: turn the instruction cache on (build with `--features icache`).
+    // enable_icache() invalidates the cache first, then enables it. The data cache stays off:
+    // our data lives in DTCM RAM, which is never cached, so it would change nothing.
+    #[cfg(feature = "icache")]
+    cp.SCB.enable_icache();
+
     // --- 2. Record the setup, so a wrong baseline is visible in the log -----
     // Caches are off after reset; we check instead of assuming.
     rprintln!(

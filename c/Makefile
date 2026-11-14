@@ -1,15 +1,23 @@
-# C benchmark build.   make            -> speed build  (-O3), compare with Rust --release
-#                      make OPT=size   -> size build   (-Os), compare with Rust --profile size
-#                      make flash      -> flash + stream RTT output (needs probe-rs)
+# C benchmark build.   make                 -> speed build  (-O3), compare with Rust --release
+#                      make OPT=size        -> size build   (-Os), compare with Rust --profile size
+#                      make CACHE=1         -> same, with the instruction cache ON (output in build/<opt>-icache)
+#                      make flash           -> flash + stream RTT output (needs probe-rs)
 CC      := arm-none-eabi-gcc
 SIZE    := arm-none-eabi-size
 OPT     ?= speed
-BUILD   := build/$(OPT)
+CACHE   ?= 0
+BUILD   := build/$(OPT)$(if $(filter 1,$(CACHE)),-icache,)
 
 ifeq ($(OPT),size)
   OPTFLAGS := -Os
 else
   OPTFLAGS := -O3
+endif
+
+ifeq ($(CACHE),1)
+  CACHEFLAGS := -DICACHE_ON
+else
+  CACHEFLAGS :=
 endif
 
 # Same CPU / FPU settings as Rust's thumbv7em-none-eabihf target on a Cortex-M7.
@@ -20,7 +28,7 @@ RTT := third_party/segger_rtt
 # -flto            whole-program optimisation (Rust: lto = "fat")
 # -ffp-contract=off  no fused multiply-add, matching Rust's behaviour
 # -ffunction-sections / --gc-sections  drop unused code (the linker does this for Rust by default)
-CFLAGS  := $(ARCH) $(OPTFLAGS) -flto -ffp-contract=off -g \
+CFLAGS  := $(ARCH) $(OPTFLAGS) $(CACHEFLAGS) -flto -ffp-contract=off -g \
            -ffunction-sections -fdata-sections -Wall -Wextra -std=gnu11 \
            -I$(RTT) -Isrc
 LDFLAGS := $(ARCH) $(OPTFLAGS) -flto -T linker.ld -nostartfiles \

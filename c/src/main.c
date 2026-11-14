@@ -56,6 +56,16 @@ int main(void)
     DWT_CYCCNT = 0;
     DWT_CTRL |= 1u;
 
+#ifdef ICACHE_ON
+    /* Optional (make CACHE=1): invalidate the whole instruction cache (write to ICIALLU),
+     * then switch it on (CCR bit 17). This is what CMSIS's SCB_EnableICache() does.
+     * The data cache stays off: our data is in DTCM RAM, which is never cached. */
+    *(volatile uint32_t *)0xE000EF50u = 0;
+    __asm volatile("dsb\n\tisb" ::: "memory");
+    SCB_CCR |= (1u << 17);
+    __asm volatile("dsb\n\tisb" ::: "memory");
+#endif
+
     /* 2. Record the setup (caches are off after reset). */
     SEGGER_RTT_printf(0, "CONFIG,lang=c,icache=%u,dcache=%u\n",
                       (SCB_CCR >> 17) & 1u, (SCB_CCR >> 16) & 1u);
