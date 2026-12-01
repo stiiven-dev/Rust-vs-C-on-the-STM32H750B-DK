@@ -1,0 +1,6 @@
+rustc 1.98.1 (48a229cea 2026-09-01)
+cargo 1.98.1 (797e8a9bc 2026-08-05)
+arm-none-eabi-gcc (Fedora 15.2.0-4.fc44) 15.2.0
+probe-rs 0.32.0 (git commit: 48f5e4d)
+board: STM32H750B-DK, probe-rs chip STM32H750ZB, default 64 MHz internal clock, flash wait states at reset default
+Tue Dec  1 10:21:46 PM CET 2026

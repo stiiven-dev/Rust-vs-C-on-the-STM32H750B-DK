@@ -17,21 +17,21 @@ Cycles are DWT cycle counts. Each cell shows **Rust vs C** (min = median in ever
 are deterministic) and the ratio Rust / C: below 1.00 means Rust is faster. All checksums match, so both
 languages computed identical results.
 
-| Kernel | Speed (-O3), caches off | Size (-Os), caches off | Speed (-O3), I-cache on |
-| --- | --- | --- | --- |
-| CRC-32, 1 KiB | 49,263 vs 68,633 (0.72×) | 73,774 vs 248,886 (0.30×) | 24,622 vs 35,853 (0.69×) |
-| matmul 16×16 f32 | 19,101 vs 32,674 (0.58×) | 108,452 vs 38,952 (2.78×) | 16,560 vs 13,967 (1.19×) |
-| sort 256 u32 | 174,953 vs 75,267 (2.32×) | 88,676 vs 405,962 (0.22×) | 55,178 vs 66,931 (0.82×) |
-
-Kernel code size in bytes (Rust vs C):
-
 | Kernel | Speed (-O3), caches off | Size (-Os), caches off | Speed (-O3), I-cache on | Size (-Os), I-cache on |
 | --- | --- | --- | --- | --- |
 | CRC-32, 1 KiB | 49,263 vs 68,633 (0.72×) | 73,774 vs 248,886 (0.30×) | 24,622 vs 35,853 (0.69×) | 50,191 vs 75,792 (0.66×) |
 | matmul 16×16 f32 | 19,101 vs 32,674 (0.58×) | 108,452 vs 38,952 (2.78×) | 16,560 vs 13,967 (1.19×) | 23,203 vs 31,668 (0.73×) |
 | sort 256 u32 | 174,953 vs 75,267 (2.32×) | 88,676 vs 405,962 (0.22×) | 55,178 vs 66,931 (0.82×) | 83,396 vs 50,974 (1.64×) |
 
-Toolchain: rustc _1.98.1 (48a229cea 2026-09-01)_, arm-none-eabi-gcc _arm-none-eabi-gcc (Fedora 15.2.0-4.fc44) 15.2.0_.
+Kernel code size in bytes (Rust vs C):
+
+| Kernel | Speed (-O3) | Size (-Os) |
+| --- | --- | --- |
+| CRC-32 | 414 vs 136 | 60 vs 48 |
+| matmul | 404 vs 308 | 96 vs 80 |
+| sort | 162 vs 64 | 84 vs 44 |
+
+Toolchain: rustc 1.98.1 (48a229cea 2026-09-01), arm-none-eabi-gcc (Fedora 15.2.0-4.fc44) 15.2.0, probe-rs <0.32.0>.
 
 ### Findings
 
@@ -39,11 +39,14 @@ Toolchain: rustc _1.98.1 (48a229cea 2026-09-01)_, arm-none-eabi-gcc _arm-none-ea
   level, by up to 4.6× in either direction. With the instruction cache on, the ratios shrink to 0.66×–1.64×,
   and Rust is faster in four of the six cases.
 - **CRC-32:** Rust is faster in all four configurations (0.30×–0.72×).
-- **Caches off mostly measures flash fetch.** In the `-Os` matmul the Rust and C inner loops are nearly
-  identical (8 vs 7 instructions), yet cost 3.3 vs 1.4 cycles per instruction with caches off. The Rust loop
-  straddles a 32-byte flash boundary and the C loop does not. Enabling the I-cache confirmed it: Rust's matmul
-  became 4.7× faster (108,452 → 23,203 cycles) while C's improved only 1.2×.
-- **Matmul** has no bounds checks in either language; both use `vmla.f32`.
+- - **Caches off mostly measures flash fetch.** The flash delivers 256-bit (32-byte) words through a single read
+  buffer, and the chip starts with 7 wait states, so every refill is slow (RM0433, chapter 4). In the `-Os`
+  matmul the Rust and C inner loops are nearly identical (8 vs 7 instructions) yet cost 3.3 vs 1.4 cycles per
+  instruction with caches off. The Rust loop straddles a 32-byte flash-word boundary (two refills per lap) and
+  the C loop does not. Enabling the I-cache supports this: Rust's matmul became 4.7× faster
+  (108,452 → 23,203 cycles) while C's improved only 1.2×. This is consistent with all measurements but not yet
+  proven: it has not been tested by moving the loops.
+- **Matmul (size build):** no bounds checks in either language; both use `vmla.f32`.
 - **Sort, speed build:** Rust's apparent 2.3× slowdown with caches off disappears with the I-cache on (Rust
   becomes 1.2× faster), so there it was a flash-fetch effect.
 - **Sort, size build:** with the I-cache on Rust is still 1.64× slower. The cause is code generation, not
@@ -62,7 +65,7 @@ Toolchain: rustc _1.98.1 (48a229cea 2026-09-01)_, arm-none-eabi-gcc _arm-none-ea
 ├── rust/         cargo project (cortex-m-rt, rtt-target, panic-halt)
 ├── c/            Makefile project: own startup code and linker script, SEGGER RTT vendored in third_party/
 ├── report.py     compares the two result logs and the two ELF files
-└── results/      your run logs and the generated report
+└── results/      run logs, generated reports, compiled ELFs (results/elf/) and environment.txt
 ```
 
 ## What is held identical, and why
@@ -70,8 +73,8 @@ Toolchain: rustc _1.98.1 (48a229cea 2026-09-01)_, arm-none-eabi-gcc _arm-none-ea
 | Thing | Setting | Why |
 | --- | --- | --- |
 | CPU / FPU | Cortex-M7, hard-float (`thumbv7em-none-eabihf` / `-mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard`) | float code must use the same hardware |
-| Clock | untouched, 64 MHz internal oscillator in both | no PLL, so no flash wait-state differences |
-| Caches | off (reset state). Both programs print `icache=0,dcache=0` to prove it | cache behaviour would swamp everything else |
+| Clock | untouched: 64 MHz internal oscillator in both, flash wait states left at the reset default | same flash timing in both builds |
+| Caches | baseline: off (reset state). The I-cache-on runs enable only the instruction cache. Every log has a `CONFIG` line showing `icache=` and `dcache=` | cache behaviour would swamp everything else, so it is varied one step at a time |
 | Code | internal flash at `0x0800_0000` | same memory timing |
 | Data | DTCM RAM at `0x2000_0000` | fast and never cached |
 | Optimisation | `-O3` ↔ `opt-level=3`, `-Os` ↔ `opt-level="s"` | like for like |
@@ -159,7 +162,9 @@ If `probe-rs` complains about the chip name, `STM32H750ZB` is the one that works
 ## Limitations
 
 - Three small kernels on one board say little about whole applications.
-- Caches are off on purpose. Real firmware usually runs with them on, which can change the picture.
+- The baseline has caches off on purpose, and I-cache-on results are included. The data cache was never enabled
+  (the data lives in DTCM RAM, which is not cached), and the code always runs from internal flash, not from ITCM
+  RAM or QSPI flash.
 - The kernels are written in a C-like style so the work matches exactly. Idiomatic Rust (iterators, `zip`, `chunks`) may perform differently.
 - Results depend on compiler versions. Record yours next to the numbers (`rustc -V`, `arm-none-eabi-gcc --version`).
 
@@ -167,10 +172,8 @@ If `probe-rs` complains about the chip name, `STM32H750ZB` is the one that works
 
 - [x] Size build (`-Os` vs `opt-level="s"`)
 - [x] Caches on in both (`SCB::enable_icache()` / `SCB_EnableICache()`), then re-run
-- [x] Size build with I-cache on, to verify the flash-boundary explanation
-- [ ] Idiomatic Rust vs the C-style loops used here
-- [ ] Unchecked indexing in Rust (`get_unchecked`) to isolate the exact cost of bounds checks
-- [ ] Code in ITCM RAM, or running from QSPI flash
+- [x] Size build with I-cache on (supports the flash-boundary explanation)
+- [ ] Move the loops (align the kernels to 32 bytes) to prove or disprove the flash-boundary explanation
 
 ## License
 
